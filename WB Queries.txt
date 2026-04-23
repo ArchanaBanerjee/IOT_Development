@@ -1,0 +1,98 @@
+WB QUERY AND VALIDATIONS:
+-------------------------------------------------------------------------------------------------------------------------
+SELECT 
+    SD.TRUCK_PLATE_ENGLISH, 
+    SD.TRUCK_PLATE_ARABIC,
+    SD.SHIPMENT_NUMBER, 
+    SD.QUANTITY,
+    SD.QUANTITY_TONS,
+    SD.SALE_TYPE_ID,
+    SD.ENTRY_DATETIME,
+    SD.EXIT_DATETIME,
+    SD.PLANT_ENTRY_WEIGHT,
+    SD.ORDER_DATE,
+    SD.CREATED_AT,
+    SD.PRODUCT_CD_OCI,
+    SD.PACKING_TYPE,    
+    SD.PACKAGING_CODE,
+    SD.CARD_NUMBER,
+    SD.PATTERN_CURRICULUM_CODE,
+    SD.LS_ID,
+    SD.ORDER_NUMBER,
+    SD.NET_WEIGHT,
+    SD.PRODUCT_TYPE,
+    SD.IS_RETURN_SHIPMENT, 
+    SD.IS_WASTE,
+    SD.PRODUCT_ID,
+    SD.TRANSPOTER_NAME,
+    SD.TOKEN_GENERATION_TIME,
+    SD.QUANTITYINWORDS,
+    SD.DRIVER_NAME,
+    SD.CUSTOMER_NAME,
+    SD.CUSTOMER_NUMBER,
+    SD.PRODUCT_DESCRIPTION,
+    SD.DRIVER_CODE,
+    SD.PLANT_ID AS PLANT_ID,
+    TEMP.IS_SECURITY_CHECK_ENABLED,
+    TEMP.IS_SECURITY_CHECK_DONE,
+    SD.PORT_NAME,
+    SD.ORDER_REF_NUMBER,
+    SD.TRUCK_ID,
+    SD.CUSTOMER_REFERENCE_NUMBER,
+    SD.WEIGHINGBRIDGE_IN_DEVICE_ID,
+    SD.ROAD_LIMIT
+FROM INNOVYCC_V_IOT_SHIPMENT_DTL SD 
+INNER JOIN INNOVYCC_TEMP_MODE_IDENT TEMP ON SD.SHIPMENT_NUMBER = TEMP.SHIPMENT_NUMBER
+WHERE {whereClause}
+ORDER BY SD.TOKEN_GENERATION_TIME DESC
+
+-- Query 1: ANPR with TRUCK_PLATE_ENGLISH
+WHERE REPLACE(TRUCK_PLATE_ENGLISH, ' ', '') = REPLACE(:columnValue, ' ', '') AND SD.NET_WEIGHT IS NULL
+
+-- Query 2: QR with CARD_NUMBER
+WHERE REPLACE(CARD_NUMBER, ' ', '') = REPLACE(:columnValue, ' ', '') AND SD.NET_WEIGHT IS NULL
+
+-- Query 3: MANUAL with CARD_NUMBER
+WHERE REPLACE(CARD_NUMBER, ' ', '') = REPLACE(:columnValue, ' ', '') AND SD.NET_WEIGHT IS NULL
+
+----------------------------------------------------------------------------------------------------------------------
+VALIDATIONS ON RETURN DATA FROM ABOVE QUERY:
+----------------------------------------------------------------------------------------------------------------------
+1. Required fields validations for below fields fields (required for toledo procedure call)
+
+    Customer order number 
+    Product code 
+    Packaging code 
+    Card number 
+    Pattern ID (with BULK exception)
+	LS ID
+
+2. No line assigned (except clinker/waste)
+if ((truckDetails.lineID == null || truckDetails.lineID == 0) && 
+    !truckDetails.Product.Trim().ToUpper().Contains(clinkerTruck) && 
+    !truckDetails.isWaste)
+    return false; // "Truck Not assigned to any line"
+
+3. Wrong line validation
+if (truckDetails.lineID != 0 && truckDetails.lineID != _lineId && 
+    !truckDetails.Product.Trim().ToUpper().Contains(clinkerTruck) && 
+    !truckDetails.isWaste && 
+    !(_spareLineId == 1 && permittedLanes.Contains(truckDetails.lineID.ToString())))
+    return false; // "Wrong Weighbridge | ميزان خاطئ"
+
+4. IN WB entry details check
+if ((truckDetails.entryDatetime != null && truckDetails.entryDatetime != string.Empty) && 
+    _weighbridgeDirection == "IN")
+    return false; // "Truck already has an inprogress entry detail"
+	
+5. OUT WB exit details check
+if ((truckDetails.exitDatetime != null && truckDetails.exitDatetime != string.Empty) && 
+    _weighbridgeDirection == "OUT")
+    return false; // "Truck already has an inprogress exit detail"
+
+6. OUT WB entry data required check
+if ((truckDetails.entryDatetime == null || truckDetails.entryDatetime == string.Empty) && 
+    _weighbridgeDirection == "OUT")
+    return false; // "Truck does not have entry details updated"
+
+7. Minimum Time Between Entry and Exit check (Configured in commondata table)

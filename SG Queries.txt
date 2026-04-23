@@ -1,0 +1,78 @@
+SG QUERY AND VALIDATIONS:
+-------------------------------------------------------------------------------------------------------------------------
+1. ANPR Event Type Query -- Column name: "TRUCK_PLATE_ENGLISH"
+
+SELECT 
+    INS.TRUCK_PLATE_ENGLISH, 
+    INS.SHIPMENT_NUMBER,
+    INS.ORDER_ID,
+    INS.SALE_TYPE_ID,
+    INS.TOKEN_GENERATION_TIME,
+    INS.DELIVERY_VOUCHER_NUMBER,
+    INS.CHECK_MODE
+FROM INNOVYCC_V_IOT_SECURITY_DTL INS
+WHERE REPLACE(TRUCK_PLATE_ENGLISH, ' ', '') = REPLACE(:columnValue, ' ', '')
+    AND INS.EXIT_DATETIME IS NULL
+    AND (
+        (INS.SALE_TYPE_ID = 2 AND UPPER(INS.PRODUCT_TYPE) LIKE UPPER('{clinkerTruck}%'))
+        OR (INS.SALE_TYPE_ID <> 2 OR UPPER(INS.PRODUCT_TYPE) NOT LIKE UPPER('{clinkerTruck}%')) AND INS.PLANT_ID IS NOT NULL
+    )
+    AND (
+        (NVL(INS.PACKING_TYPE, '0') = '10' AND UPPER(INS.PRODUCT_TYPE) NOT LIKE UPPER('{clinkerTruck}%') AND INS.PATTERN_CURRICULUM_ID IS NOT NULL)
+        OR NVL(INS.PACKING_TYPE, '0') <> '10'
+        OR UPPER(INS.PRODUCT_TYPE) LIKE UPPER('{clinkerTruck}%')
+    )
+ORDER BY INS.TOKEN_GENERATION_TIME DESC
+
+2. QR Event Type Query  -- Column name: "CARD_NUMBER"
+
+SELECT 
+    INS.TRUCK_PLATE_ENGLISH, 
+    INS.SHIPMENT_NUMBER,
+    INS.ORDER_ID,
+    INS.SALE_TYPE_ID,
+    INS.TOKEN_GENERATION_TIME,
+    INS.DELIVERY_VOUCHER_NUMBER,
+    INS.CHECK_MODE
+FROM INNOVYCC_V_IOT_SECURITY_DTL INS
+WHERE REPLACE(CARD_NUMBER, ' ', '') = REPLACE(:columnValue, ' ', '')
+    AND INS.EXIT_DATETIME IS NULL
+    AND (
+        (INS.SALE_TYPE_ID = 2 AND UPPER(INS.PRODUCT_TYPE) LIKE UPPER('{clinkerTruck}%'))
+        OR (INS.SALE_TYPE_ID <> 2 OR UPPER(INS.PRODUCT_TYPE) NOT LIKE UPPER('{clinkerTruck}%')) AND INS.PLANT_ID IS NOT NULL
+    )
+    AND (
+        (NVL(INS.PACKING_TYPE, '0') = '10' AND UPPER(INS.PRODUCT_TYPE) NOT LIKE UPPER('{clinkerTruck}%') AND INS.PATTERN_CURRICULUM_ID IS NOT NULL)
+        OR NVL(INS.PACKING_TYPE, '0') <> '10'
+        OR UPPER(INS.PRODUCT_TYPE) LIKE UPPER('{clinkerTruck}%')
+    )
+ORDER BY INS.TOKEN_GENERATION_TIME DESC
+
+3. Whitelist Query (when main query returns no results)
+
+SELECT TRUCK_NUMBER_E2, ISTIMARA 
+FROM YCC_V_WHITE_LIST 
+WHERE REPLACE(TRUCK_NUMBER_E2, ' ', '') = REPLACE(:columnValue, ' ', '')
+
+----------------------------------------------------------------------------------------------------------------------
+VALIDATIONS ON RETURN DATA FROM ABOVE QUERY:
+----------------------------------------------------------------------------------------------------------------------
+
+1. Required fields validations for below fields fields (required for toledo procedure call)
+
+    Plant ID
+	Pattern Curriculum
+
+2. Delivery Voucher Validation for IN Direction
+
+	if (!_currentTruck.securityCheckMode.ToUpper().Contains("WHITELIST") && 
+    _securityDirection.Trim().ToUpper() == "IN" && 
+    !string.IsNullOrEmpty(truckDetails.deliveryVoucherNumber))
+    return false; // Display: "Already has a delivery voucher number"
+    
+3. Delivery Voucher Required Validation for OUT Direction
+
+    if (truckDetails.deliveryVoucherNumber == null || 
+        truckDetails.deliveryVoucherNumber.Trim() == string.Empty)
+        return false; // Display: "No delivery voucher number."
+        
